@@ -68,6 +68,64 @@ def session_name_map(sessions: list[Session]) -> dict[str, str]:
     return {s.session_id: s.name for s in sessions if s.session_id}
 
 
+def _fmt_tool(name: str, inp: dict) -> str:
+    if name == "Bash":
+        cmd = str(inp.get("command", "")).strip().splitlines()
+        return "$ " + (cmd[0][:52] if cmd else "")
+    if name in ("Edit", "Write", "Read", "NotebookEdit"):
+        fp = inp.get("file_path") or inp.get("notebook_path") or ""
+        return f"{name} {Path(str(fp)).name}"
+    if name in ("Grep", "Glob"):
+        return f"{name} {inp.get('pattern') or inp.get('query') or ''}"[:52]
+    if name == "SendMessage":
+        return f"→{inp.get('to', '?')}: {str(inp.get('summary', ''))[:28]}"
+    if name in ("Task", "Agent"):
+        return f"Agent {str(inp.get('description', ''))[:40]}"
+    return name
+
+
+def _activity_of_block(content) -> str | None:
+    if not isinstance(content, list):
+        return None
+    for b in content:                       # 한 메시지 안에선 첫 tool_use/text 가 대표
+        if not isinstance(b, dict):
+            continue
+        if b.get("type") == "tool_use":
+            return _fmt_tool(str(b.get("name")), b.get("input") or {})
+        if b.get("type") == "text" and str(b.get("text", "")).strip():
+            return "· " + str(b["text"]).strip().splitlines()[0][:52]
+    return None
+
+
+def session_activity(session_id: str, projects_dir: Path = PROJECTS_DIR, tail_bytes: int = 120_000) -> str:
+    """세션 전사 꼬리에서 '지금 뭐 하는지' 한 줄 — 마지막 assistant tool_use(또는 text)."""
+    f = Path(projects_dir) / f"{session_id}.jsonl"
+    try:
+        with open(f, "rb") as fh:
+            fh.seek(0, 2)
+            size = fh.tell()
+            fh.seek(max(0, size - tail_bytes))
+            text = fh.read().decode("utf-8", "ignore")
+    except Exception:
+        return ""
+    if size > tail_bytes and "\n" in text:
+        text = text.split("\n", 1)[1]
+    last = ""
+    for ln in text.splitlines():
+        if '"assistant"' not in ln:
+            continue
+        try:
+            d = json.loads(ln)
+        except Exception:
+            continue
+        if d.get("type") != "assistant":
+            continue
+        a = _activity_of_block((d.get("message") or {}).get("content"))
+        if a:
+            last = a
+    return last
+
+
 # ── 커밋 ────────────────────────────────────────────────────────────
 @dataclass
 class Commit:

@@ -1,2 +1,4 @@
 rich>=13.7
+textual>=0.80
+psutil>=5.9
 pytest>=8.0

@@ -1,21 +1,42 @@
-"""`python -m swarmboard` 진입점. --once 는 한 프레임만 그리고 끝(스모크·스샷용)."""
+"""`python -m swarmboard` 진입점. --once 는 두 페이지를 한 번 그려 콘솔에 찍는다(스샷·확인용)."""
 from __future__ import annotations
 
 import argparse
 
-from . import app
+
+def render_once() -> None:
+    from rich.console import Console
+    from rich.rule import Rule
+
+    from . import render, sources, system
+    system.prime()
+    c = Console()
+    sess = sources.read_sessions()
+    names = sources.session_name_map(sess)
+    acts = {s.session_id: sources.session_activity(s.session_id) for s in sess if s.status == "busy"}
+    commits = sources.recent_commits()
+    c.print(Rule("① 세션 스웜"))
+    c.print(render.sessions_panel(sess, acts))
+    c.print(render.commits_panel(commits, names))
+    c.print(render.handoffs_panel(sources.recent_handoffs(names=names)))
+    c.print(render.tickets_panel(sources.ticket_progress(commits)))
+    st = system.read_system()
+    c.print(Rule("② 시스템"))
+    c.print(render.mem_panel(st))
+    c.print(render.cpu_panel(st))
+    c.print(render.disk_panel(st))
+    c.print(render.procs_panel(st))
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="swarmboard", description="Claude 세션 스웜 관제 TUI")
     ap.add_argument("--interval", type=float, default=2.0, help="갱신 주기(초)")
-    ap.add_argument("--once", action="store_true", help="한 프레임만 그리고 종료")
+    ap.add_argument("--once", action="store_true", help="한 프레임만 그리고 종료(스샷·확인)")
     args = ap.parse_args()
-
     if args.once:
-        from rich.console import Console
-        Console().print(app.build(app.make_layout()))
+        render_once()
         return
+    from . import app
     app.run(interval=args.interval)
 
 

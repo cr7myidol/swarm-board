@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from swarmboard import sources
-from swarmboard.app import ago, color_for
+from swarmboard.render import ago, color_for
 
 FS = sources.FS
 

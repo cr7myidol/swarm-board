@@ -1,52 +1,66 @@
 # swarm-board
 
-여러 Claude Code 세션이 한 티켓을 **나눠 짓는 모습**을 실시간으로 보는 터미널 TUI.
-블룸버그 터미널처럼 패널을 쪼개, "지금 누가 무엇을 하고, 무엇이 커밋되고, 누가 누구에게
-일을 넘겼는지"를 한 화면에서 본다. **전부 로컬 디스크에서 읽는다 — 네트워크 호출 0.**
+여러 Claude Code 세션이 한 티켓을 **나눠 짓는 모습**과 **이 기계의 자원**을 실시간으로 보는
+터미널 TUI(Textual). 블룸버그 터미널처럼 패널을 쪼개 "지금 누가 무엇을 하고, 무엇이
+커밋되고, 누가 누구에게 일을 넘겼는지"를 한 화면에서 본다. **전부 로컬 디스크에서 읽는다 —
+네트워크 호출 0.**
 
-```
-┌ SWARM BOARD  여러 Claude 세션이 한 티켓을 나눠 짓는 모습 ───────────────┐
-├ SESSIONS ─────────────┬ COMMIT TICKER ─────────────────────────────────┤
-│ ● work-39  crm-api 4s │ 18:01 crm-web   50f5d92 TKT-67 변경이력 @work-39 │
-│ ○ work-e0  crm    2m  │ 18:00 crm-api   a0f627f TKT-67 refresh  @work-e0 │
-│ ● OCPP     work   1m  │ 17:56 crm-flyway d167a01 TKT-67 trigger @work-39 │
-│                       ├ HANDOFFS (세션 간 보고·위임) ────────────────────┤
-│                       │ 2m work-39 → work-e0  변경이력 완료 보고          │
-│                       │ 5m work-e0 → work-39  stats 하위작업 떼줌         │
-├ TICKETS (커밋 수) ─────┴──────────────────────────────────────────────────┤
-│ TKT-67  ████████████ 12   crm-web · 1m 전                                  │
-│ TKT-66  ████ 4            csms-api · 2h 전                                 │
-└ Ctrl-C 종료 · 2초마다 갱신 · 전부 로컬(네트워크 0) ───────────────────────┘
-```
+## 두 페이지 (탭)
 
-## 보는 것
+### ① 세션 스웜
+- **SESSIONS** — 세션 이름·●busy/○idle·레인(cwd)·마지막 활동. busy 세션은 **지금 뭐 하는지** 한 줄(마지막 도구 실행: `$ pytest -q`, `Edit stats.py`, `→work-e0: 완료` 등).
+- **COMMIT TICKER** — 전 레포 커밋 실시간, `TKT-NN`·세션(`@이름`) 색으로.
+- **HANDOFFS** — 세션 간 보고·위임(최근 3일).
+- **TICKETS** — `TKT-NN` 별 커밋 수 막대.
+
+### ② 시스템
+- **MEMORY** — RAM·SWAP 게이지(이 맥은 16·24G라 SWAP 2G↑면 `⚠ 빌드 분산 필요`, CLAUDE.md 규칙 14).
+- **CPU** — 사용률·load(1·5·15m)·온도(`osx-cpu-temp`/`istats` 있으면, 없으면 `-`).
+- **DISK** — `/` 사용률.
+- **MEMORY 상위 프로세스** — RAM 많이 먹는 프로세스(claude 세션들이 여기 뜬다).
+
+세션마다 **색 고정**(이름 해시) — 점·커밋·핸드오프가 같은 색이라 눈이 '누구'를 색으로 좇는다.
+빈 값은 어디서든 `-`.
+
+## 조작
+
+| 키 | |
+|---|---|
+| `1` / `2` | 세션 스웜 / 시스템 탭 |
+| `r` | 지금 새로고침(평소 2초 자동) |
+| `/` | 하단 명령줄로 포커스 |
+| `q` | 종료 |
+
+**명령줄**: `/f <검색>` 커밋·티켓을 검색어로 필터 · `/c` 해제 · `/swarm` `/system` 탭 이동 · `/q` 종료.
+
+## 데이터 출처 (전부 로컬)
 
 | 패널 | 출처 |
 |---|---|
-| **SESSIONS** | `~/.claude/sessions/<pid>.json` — 이름·busy/idle·레인(cwd)·마지막 활동 |
-| **COMMIT TICKER** | `/Users/an/work` 아래 git 레포들의 `git log` — 제목의 `TKT-NN`, 트레일러 `Claude-Session` 으로 세션 매칭 |
-| **HANDOFFS** | 세션 전사(`~/.claude/projects/.../<sessionId>.jsonl`) 꼬리에서 `SendMessage` |
-| **TICKETS** | 커밋을 `TKT-NN` 별로 묶은 진행 막대 |
-
-세션마다 **색을 고정**한다 — 점·커밋·핸드오프가 같은 색이라 눈이 '누구'를 색 하나로 좇는다.
+| SESSIONS·활동 | `~/.claude/sessions/<pid>.json` + 세션 전사 `…/<sessionId>.jsonl` 꼬리의 마지막 tool_use |
+| COMMIT TICKER | `/Users/an/work` 아래 git 레포 `git log`(제목 `TKT-NN`·트레일러 `Claude-Session`), SHA 중복 제거 |
+| HANDOFFS | 전사 jsonl 꼬리의 `SendMessage`(최근 3일) |
+| TICKETS | 커밋을 `TKT-NN` 별로 묶음 |
+| 시스템 | `psutil`(mem·swap·cpu·disk·procs)·`os.getloadavg`·온도 도구 |
 
 ## 쓰기
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m swarmboard            # 실시간(2초 갱신), Ctrl-C 종료
-python -m swarmboard --once     # 한 프레임만(스샷·확인용)
-python -m swarmboard --interval 1
-```
-
-## 시험
-
-```bash
+python -m swarmboard            # 실시간 TUI, q 종료
+python -m swarmboard --once     # 두 페이지 한 번만(스샷·확인)
 pytest -q
 ```
 
+## 안 되는 것 — 다른 세션에 명령 보내기
+
+`<세션명> <명령>` 으로 다른 세션에 **직접 메시지를 넣는 건 지금 안 넣었다.** Claude Code 는
+그걸 외부로 안 열어준다: `claude --resume`는 이미 돌고 있는 세션엔 **사본을 새로 뜨고**(라이브
+주입 아님), `/tmp/cc-socks/*.sock` 직통은 세션별 auth 키 + 비공개 규격이라 버전마다 깨진다.
+필요하면 **outbox 파일 + 전담 relay 세션** 방식으로 붙일 수 있다(별도 작업).
+
 ## 한계
 
-- 세션 이름·상태는 Claude Code 가 쓰는 `~/.claude/sessions/*.json` 스키마에 기댄다(버전 바뀌면 키 확인).
-- 핸드오프는 전사 **꼬리**(기본 400KB)만 본다 — 오래된 메시지는 안 보인다.
-- 커밋은 `/Users/an/work` 아래 1~2단계 레포만 훑는다.
+- 세션 이름·상태는 `~/.claude/sessions/*.json` 스키마에 기댄다(CC 버전 바뀌면 키 확인).
+- 핸드오프·활동은 전사 **꼬리**(수백 KB)만 본다.
+- 온도는 맥에 표준 도구가 없다 — `brew install osx-cpu-temp` 하면 뜬다.
