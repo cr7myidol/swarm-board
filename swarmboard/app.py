@@ -6,11 +6,48 @@
 """
 from __future__ import annotations
 
+import os
+
+from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Footer, Header, Input, Static, TabbedContent, TabPane
+from textual.screen import ModalScreen
+from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static, TabbedContent, TabPane
 
 from . import harness, render, sources, system
+
+
+class ConfirmKill(ModalScreen[bool]):
+    """프로세스 종료 확인 — kill 은 되돌릴 수 없어 한 번 더 묻는다."""
+
+    CSS = """
+    ConfirmKill { align: center middle; }
+    #box { width: 60; height: auto; border: round #d75f5f; background: $panel; padding: 1 2; }
+    #warn { color: #ffaf00; }
+    #btns { height: auto; align-horizontal: right; }
+    Button { margin-left: 1; }
+    """
+    BINDINGS = [("escape", "cancel", "취소")]
+
+    def __init__(self, pid: int, name: str, warn: str = "") -> None:
+        super().__init__()
+        self._pid, self._name, self._warn = pid, name, warn
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="box"):
+            yield Label("프로세스 종료 (SIGTERM)")
+            yield Label(f"{self._name}  (PID {self._pid})")
+            if self._warn:
+                yield Label(self._warn, id="warn")
+            with Horizontal(id="btns"):
+                yield Button("취소", id="no")
+                yield Button("종료", variant="error", id="yes")
+
+    def on_button_pressed(self, e: Button.Pressed) -> None:
+        self.dismiss(e.button.id == "yes")
+
+    def action_cancel(self) -> None:
+        self.dismiss(False)
 
 
 class SwarmApp(App):
@@ -25,6 +62,7 @@ class SwarmApp(App):
     #procs { height: 1fr; }
     #jobs { height: 1fr; }
     #settings-bottom { height: 12; }
+    #proctable { height: 1fr; }
     TabPane { overflow-y: auto; }
     #agents { dock: bottom; height: 1; }
     #cmd { dock: bottom; border: round #5f5f5f; }
@@ -34,6 +72,8 @@ class SwarmApp(App):
         ("1", "swarm", "스웜"),
         ("2", "system", "시스템"),
         ("3", "settings", "설정·작업"),
+        ("4", "procs_tab", "프로세스"),
+        ("k", "kill", "kill"),
         ("r", "refresh", "새로고침"),
         ("pageup", "pgup", "▲"),
         ("pagedown", "pgdn", "▼"),
@@ -70,47 +110,74 @@ class SwarmApp(App):
                     with Horizontal(id="settings-bottom"):
                         yield Static(id="harness")
                         yield Static(id="toolbox")
+            with TabPane("④ 프로세스", id="tab-procs"):
+                yield DataTable(id="proctable", cursor_type="row", zebra_stripes=True)
         yield Static(id="agents")
         yield Input(placeholder="/f <검색>  ·  /swarm  /system  ·  /c 해제  ·  /q 종료", id="cmd")
         yield Footer()
 
     def on_mount(self) -> None:
         system.prime()
-        self.refresh_data()
-        self.set_interval(self.interval, self.refresh_data)
+        self.proc_rows: list[tuple[int, str]] = []
+        table = self.query_one("#proctable", DataTable)
+        table.add_columns("PID", "RAM", "종류", "이름")
+        self.refresh_tick()
+        self.set_interval(self.interval, self.refresh_tick)
 
     # ── 데이터 갱신 ────────────────────────────────────────────────
-    def refresh_data(self) -> None:
+    # IO(git log·jsonl·psutil)는 무거워 UI 스레드에서 돌리면 입력이 끊긴다.
+    # 그래서 스레드 워커가 모으고(_gather), 결과만 메인에서 그린다(_apply).
+    @work(thread=True, exclusive=True)
+    def refresh_tick(self) -> None:
+        data = self._gather()
+        self.call_from_thread(self._apply, data)
+
+    def _gather(self) -> dict:
         sess = sources.read_sessions()
         names = sources.session_name_map(sess)
-        acts = {s.session_id: sources.session_activity(s.session_id)
-                for s in sess if s.status == "busy" and s.kind == "interactive"}
         commits = sources.recent_commits()
-        handoffs = sources.recent_handoffs(names=names)
         if self.filter:
             f = self.filter.lower()
             commits = [c for c in commits if f in (c.subject + c.repo + (c.ticket or "")).lower()]
-        tickets = sources.ticket_progress(commits)
+        h = harness.read_harness()
+        return {
+            "sess": sess, "names": names,
+            "acts": {s.session_id: sources.session_activity(s.session_id)
+                     for s in sess if s.status == "busy" and s.kind == "interactive"},
+            "commits": commits,
+            "handoffs": sources.recent_handoffs(names=names),
+            "tickets": sources.ticket_progress(commits),
+            "st": system.read_system(),
+            "rss": system.rss_for_pids([s.pid for s in sess]),
+            "jobs": harness.read_jobs(names), "harness": h,
+            "agents": harness.available_agents(), "procs": system.list_processes(),
+        }
 
-        self.query_one("#sessions", Static).update(render.sessions_panel(sess, acts))
-        self.query_one("#commits", Static).update(render.commits_panel(commits, names))
-        self.query_one("#handoffs", Static).update(render.handoffs_panel(handoffs))
-        self.query_one("#tickets", Static).update(render.tickets_panel(tickets))
+    def _apply(self, d: dict) -> None:
+        self.query_one("#sessions", Static).update(render.sessions_panel(d["sess"], d["acts"]))
+        self.query_one("#commits", Static).update(render.commits_panel(d["commits"], d["names"]))
+        self.query_one("#handoffs", Static).update(render.handoffs_panel(d["handoffs"]))
+        self.query_one("#tickets", Static).update(render.tickets_panel(d["tickets"]))
+        self.query_one("#mem", Static).update(render.mem_panel(d["st"]))
+        self.query_one("#cpu", Static).update(render.cpu_panel(d["st"]))
+        self.query_one("#disk", Static).update(render.disk_panel(d["st"]))
+        self.query_one("#procs", Static).update(render.procs_panel(d["st"]))
+        self.query_one("#jobs", Static).update(render.jobs_panel(d["jobs"]))
+        self.query_one("#harness", Static).update(render.harness_panel(d["harness"]))
+        self.query_one("#toolbox", Static).update(render.agents_panel(d["agents"], d["harness"].plugins))
+        self.query_one("#agents", Static).update(render.agents_strip(d["sess"], d["rss"]))
+        self._fill_proctable(d["procs"])
 
-        st = system.read_system()
-        self.query_one("#mem", Static).update(render.mem_panel(st))
-        self.query_one("#cpu", Static).update(render.cpu_panel(st))
-        self.query_one("#disk", Static).update(render.disk_panel(st))
-        self.query_one("#procs", Static).update(render.procs_panel(st))
-
-        jobs = harness.read_jobs(names)
-        self.query_one("#jobs", Static).update(render.jobs_panel(jobs))
-        self.query_one("#harness", Static).update(render.harness_panel(harness.read_harness()))
-        self.query_one("#toolbox", Static).update(
-            render.agents_panel(harness.available_agents(), harness.read_harness().plugins))
-
-        rss = system.rss_for_pids([s.pid for s in sess])
-        self.query_one("#agents", Static).update(render.agents_strip(sess, rss))
+    def _fill_proctable(self, procs: list) -> None:
+        table = self.query_one("#proctable", DataTable)
+        keep = table.cursor_row                      # 갱신 후 커서 유지
+        table.clear()
+        self.proc_rows = []
+        for p in procs:
+            table.add_row(str(p.pid), f"{p.rss / system.MB:.0f}M", p.kind or "-", p.name)
+            self.proc_rows.append((p.pid, p.name))
+        if self.proc_rows and keep is not None:
+            table.move_cursor(row=min(keep, len(self.proc_rows) - 1))
 
     # ── 액션 ──────────────────────────────────────────────────────
     def action_swarm(self) -> None:
@@ -121,6 +188,35 @@ class SwarmApp(App):
 
     def action_settings(self) -> None:
         self.query_one("#tabs", TabbedContent).active = "tab-settings"
+
+    def action_procs_tab(self) -> None:
+        self.query_one("#tabs", TabbedContent).active = "tab-procs"
+
+    def action_kill(self) -> None:
+        if self.query_one("#tabs", TabbedContent).active != "tab-procs":
+            self.notify("프로세스 탭(4)에서 ↑↓ 로 고른 뒤 k", timeout=3)
+            return
+        row = self.query_one("#proctable", DataTable).cursor_row
+        if row is None or row >= len(self.proc_rows):
+            return
+        pid, name = self.proc_rows[row]
+        if pid == os.getpid():
+            self.notify("보드 자신은 종료하지 않는다", severity="warning", timeout=3)
+            return
+        warn = ""
+        low = name.lower()
+        if "claude" in low:
+            warn = "⚠ Claude 세션이다 — 그 세션의 작업이 날아간다"
+        elif "docker" in low:
+            warn = "⚠ Docker — 올라온 컨테이너가 멈출 수 있다"
+        self.push_screen(ConfirmKill(pid, name, warn), lambda ok, pid=pid: self._do_kill(ok, pid))
+
+    def _do_kill(self, ok: bool, pid: int) -> None:
+        if not ok:
+            return
+        done, msg = system.kill_pid(pid)
+        self.notify(msg, severity="information" if done else "error", timeout=4)
+        self.refresh_tick()
 
     def _active_pane(self):
         tabs = self.query_one("#tabs", TabbedContent)
@@ -140,7 +236,7 @@ class SwarmApp(App):
             p.scroll_page_down()
 
     def action_refresh(self) -> None:
-        self.refresh_data()
+        self.refresh_tick()
 
     def action_focus_cmd(self) -> None:
         self.query_one("#cmd", Input).focus()
@@ -161,6 +257,8 @@ class SwarmApp(App):
             self.action_system()
         elif low in ("/settings", "/set", "/3"):
             self.action_settings()
+        elif low in ("/procs", "/proc", "/4"):
+            self.action_procs_tab()
         elif low in ("/c", "/clear"):
             self.filter = ""
         elif low.startswith(("/f ", "/filter ")):
@@ -168,7 +266,7 @@ class SwarmApp(App):
         else:
             self.notify("명령: /f <검색> · /swarm · /system · /c · /q", timeout=4)
             return
-        self.refresh_data()
+        self.refresh_tick()
 
 
 def run(interval: float = 2.0) -> None:

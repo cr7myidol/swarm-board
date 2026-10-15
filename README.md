@@ -5,7 +5,7 @@
 커밋되고, 누가 누구에게 일을 넘겼는지"를 한 화면에서 본다. **전부 로컬 디스크에서 읽는다 —
 네트워크 호출 0.**
 
-## 두 페이지 (탭)
+## 네 페이지 (탭)
 
 ### ① 세션 스웜
 - **SESSIONS** — 세션 이름·●busy/○idle·레인(cwd)·마지막 활동. busy 세션은 **지금 뭐 하는지** 한 줄(마지막 도구 실행: `$ pytest -q`, `Edit stats.py`, `→work-e0: 완료` 등).
@@ -19,19 +19,33 @@
 - **DISK** — `/` 사용률.
 - **MEMORY 상위 프로세스** — RAM 많이 먹는 프로세스(claude 세션들이 여기 뜬다).
 
+### ③ 설정·작업
+- **SESSION JOBS** — `~/.claude/jobs/<sid>/state.json`: 세션별 state(running/blocked…)·토큰·진행중+대기 작업·blocked 사유. **막히거나 멈춘 작업**이 여기 보인다.
+- **HARNESS** — `settings.json`: model·fallback(switchModelsOnFlag)·autoMode·권한모드·theme·hooks·plugins(ponytail·caveman·superpowers… = 세션 규칙의 출처).
+- **AGENTS · TOOLS** — `~/.claude/agents/*.md` 에이전트 타입 + 플러그인.
+
+### ④ 프로세스
+- 이 기계에서 **메모리에 올라와 도는 것**(docker·node·java·claude 등)을 RAM 순으로. `종류` 태그.
+- **↑↓ 로 고르고 `k` 로 종료**(SIGTERM) — 되돌릴 수 없어 **확인 모달**을 먼저 띄운다. Claude 세션·Docker 는 경고. PID 0·1·보드 자신은 보호.
+
+하단 **AGENTS 띠**(모든 탭): 활성 세션과 각 RAM·busy 수·합계.
+
 세션마다 **색 고정**(이름 해시) — 점·커밋·핸드오프가 같은 색이라 눈이 '누구'를 색으로 좇는다.
-빈 값은 어디서든 `-`.
+빈 값은 어디서든 `-`. 무거운 IO(git·jsonl·psutil)는 **백그라운드 스레드**에서 모아 입력이 끊기지 않는다.
 
 ## 조작
 
 | 키 | |
 |---|---|
-| `1` / `2` | 세션 스웜 / 시스템 탭 |
+| `1` `2` `3` `4` | 스웜 / 시스템 / 설정·작업 / 프로세스 탭 |
+| `↑` `↓` | (④) 프로세스 선택 |
+| `k` | (④) 고른 프로세스 종료(확인 후) |
+| `PageUp` `PageDown` | 활성 탭 스크롤 |
 | `r` | 지금 새로고침(평소 2초 자동) |
 | `/` | 하단 명령줄로 포커스 |
 | `q` | 종료 |
 
-**명령줄**: `/f <검색>` 커밋·티켓을 검색어로 필터 · `/c` 해제 · `/swarm` `/system` 탭 이동 · `/q` 종료.
+**명령줄**: `/f <검색>` 커밋·티켓 필터 · `/c` 해제 · `/swarm` `/system` `/settings` `/procs` 탭 이동 · `/q` 종료.
 
 ## 데이터 출처 (전부 로컬)
 
@@ -41,7 +55,8 @@
 | COMMIT TICKER | `/Users/an/work` 아래 git 레포 `git log`(제목 `TKT-NN`·트레일러 `Claude-Session`), SHA 중복 제거 |
 | HANDOFFS | 전사 jsonl 꼬리의 `SendMessage`(최근 3일) |
 | TICKETS | 커밋을 `TKT-NN` 별로 묶음 |
-| 시스템 | `psutil`(mem·swap·cpu·disk·procs)·`os.getloadavg`·온도 도구 |
+| 시스템·프로세스 | `psutil`(mem·swap·cpu·disk·procs·kill)·`os.getloadavg`·온도 도구 |
+| 설정·작업 | `~/.claude/jobs/*/state.json`·`settings.json`·`agents/*.md` |
 
 ## 쓰기
 

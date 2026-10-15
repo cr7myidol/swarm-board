@@ -31,6 +31,8 @@ def render_once() -> None:
     c.print(render.jobs_panel(harness.read_jobs(names)))
     c.print(render.harness_panel(h))
     c.print(render.agents_panel(harness.available_agents(), h.plugins))
+    c.print(Rule("④ 프로세스"))
+    c.print(render.processes_panel(system.list_processes()))
     c.print(render.agents_strip(sess, system.rss_for_pids([s.pid for s in sess])))
 
 

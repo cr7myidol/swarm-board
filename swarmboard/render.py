@@ -234,6 +234,24 @@ def harness_panel(h: harness.Harness) -> Panel:
                  border_style="grey37", padding=(1, 1))
 
 
+KIND_STYLE = {"docker": "blue", "claude": "magenta", "node": "green", "java": "yellow", "python": "cyan"}
+
+
+def processes_panel(procs: list[system.Proc], limit: int = 24) -> Panel:
+    t = Table.grid(padding=(0, 1), expand=True)
+    t.add_column(width=7, justify="right", style="grey58")
+    t.add_column(width=8, justify="right", style="grey58")
+    t.add_column(width=8, no_wrap=True)
+    t.add_column(ratio=1, no_wrap=True)
+    for p in procs[:limit]:
+        t.add_row(str(p.pid), f"{p.rss / system.MB:.0f}M",
+                  Text(p.kind or "", style=KIND_STYLE.get(p.kind, "grey42")), Text(p.name, style="grey74"))
+    if not procs:
+        t.add_row("", "", "", Text("프로세스 없음", style="grey50"))
+    return Panel(t, title="PROCESSES  (RAM 순 — TUI 에선 ↑↓ 선택 후 k 로 종료)",
+                 title_align="left", border_style="grey37", padding=(0, 1))
+
+
 def agents_panel(agents: list[str], plugins: list[str]) -> Panel:
     body = Text()
     body.append(f"Agent 도구로 쓸 수 있는 에이전트 타입 {len(agents)}개\n", style="grey66")

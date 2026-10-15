@@ -54,3 +54,26 @@ def test_read_system_smoke():
     st = system.read_system()
     assert st.mem_total > 0 and 0 <= st.mem_pct <= 100 and st.ncpu >= 1
     assert isinstance(st.top, list)
+
+
+def test_proc_kind():
+    assert system.proc_kind("com.docker.backend") == "docker"
+    assert system.proc_kind("claude.exe") == "claude"
+    assert system.proc_kind("java") == "java"
+    assert system.proc_kind("Finder") == ""
+
+
+def test_kill_pid_terminates_and_guards():
+    import subprocess
+    import time
+
+    p = subprocess.Popen(["sleep", "30"])
+    ok, _ = system.kill_pid(p.pid)
+    assert ok
+    for _ in range(60):
+        if p.poll() is not None:
+            break
+        time.sleep(0.05)
+    assert p.poll() is not None               # 실제로 죽었다
+    assert system.kill_pid(1)[0] is False      # 보호된 PID 거부
+    assert system.kill_pid(p.pid)[0] is False  # 이미 없는 pid

@@ -23,6 +23,22 @@ class Proc:
     pid: int
     name: str
     rss: int       # bytes
+    kind: str = ""  # docker | node | java | python | claude | ""
+
+
+def proc_kind(name: str) -> str:
+    n = name.lower()
+    if "docker" in n or "com.docker" in n or n == "dockerd":
+        return "docker"
+    if "claude" in n:
+        return "claude"
+    if n.startswith("node") or "node" in n:
+        return "node"
+    if "java" in n or "gradle" in n:
+        return "java"
+    if n.startswith("python") or "python" in n:
+        return "python"
+    return ""
 
 
 @dataclass
@@ -68,17 +84,47 @@ def cpu_temp() -> float | None:
     return None
 
 
-def top_procs(n: int = 6) -> list[Proc]:
+def _all_procs() -> list[Proc]:
     out: list[Proc] = []
     for p in psutil.process_iter(["pid", "name", "memory_info"]):
         try:
             mi = p.info["memory_info"]
             if mi:
-                out.append(Proc(pid=p.info["pid"], name=(p.info["name"] or "?")[:24], rss=mi.rss))
+                nm = (p.info["name"] or "?")
+                out.append(Proc(pid=p.info["pid"], name=nm[:30], rss=mi.rss, kind=proc_kind(nm)))
         except Exception:
             continue
     out.sort(key=lambda x: x.rss, reverse=True)
-    return out[:n]
+    return out
+
+
+def top_procs(n: int = 6) -> list[Proc]:
+    return _all_procs()[:n]
+
+
+def list_processes(limit: int = 60) -> list[Proc]:
+    """RAM 많이 먹는 순 상위 프로세스(④ 프로세스 페이지·kill 대상)."""
+    return _all_procs()[:limit]
+
+
+def kill_pid(pid: int, force: bool = False) -> tuple[bool, str]:
+    """프로세스 종료. 기본 SIGTERM, force=True 면 SIGKILL. PID 0·1 은 보호.
+
+    되돌릴 수 없는 동작이다 — 호출부에서 반드시 사용자 확인을 받은 뒤 부른다.
+    """
+    if pid <= 1:
+        return False, "보호된 PID(0·1)는 종료할 수 없습니다"
+    try:
+        p = psutil.Process(pid)
+        name = p.name()
+        p.kill() if force else p.terminate()
+        return True, f"{name}({pid}) 에 {'SIGKILL' if force else 'SIGTERM'} 보냄"
+    except psutil.NoSuchProcess:
+        return False, f"{pid} 프로세스가 이미 없음"
+    except psutil.AccessDenied:
+        return False, f"{pid} 종료 권한 없음(sudo 필요)"
+    except Exception as e:  # noqa: BLE001
+        return False, f"{pid} 종료 실패: {e}"
 
 
 def rss_for_pids(pids: list[int]) -> dict[int, int]:
