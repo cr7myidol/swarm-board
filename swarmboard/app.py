@@ -23,7 +23,8 @@ class SwarmApp(App):
     #tickets { height: 11; }
     #sys-top { height: 10; }
     #procs { height: 1fr; }
-    #cmd { dock: bottom; border: round grey37; }
+    #agents { dock: bottom; height: 1; }
+    #cmd { dock: bottom; border: round #5f5f5f; }
     Static { padding: 0; }
     """
     BINDINGS = [
@@ -57,6 +58,7 @@ class SwarmApp(App):
                         yield Static(id="cpu")
                         yield Static(id="disk")
                     yield Static(id="procs")
+        yield Static(id="agents")
         yield Input(placeholder="/f <검색>  ·  /swarm  /system  ·  /c 해제  ·  /q 종료", id="cmd")
         yield Footer()
 
@@ -88,6 +90,9 @@ class SwarmApp(App):
         self.query_one("#cpu", Static).update(render.cpu_panel(st))
         self.query_one("#disk", Static).update(render.disk_panel(st))
         self.query_one("#procs", Static).update(render.procs_panel(st))
+
+        rss = system.rss_for_pids([s.pid for s in sess])
+        self.query_one("#agents", Static).update(render.agents_strip(sess, rss))
 
     # ── 액션 ──────────────────────────────────────────────────────
     def action_swarm(self) -> None:

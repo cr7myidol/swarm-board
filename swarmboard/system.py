@@ -81,6 +81,17 @@ def top_procs(n: int = 6) -> list[Proc]:
     return out[:n]
 
 
+def rss_for_pids(pids: list[int]) -> dict[int, int]:
+    """pid → RSS(bytes). 죽은 pid 는 뺀다. 세션별 RAM 을 보여줄 때."""
+    out: dict[int, int] = {}
+    for pid in pids:
+        try:
+            out[pid] = psutil.Process(pid).memory_info().rss
+        except Exception:
+            continue
+    return out
+
+
 def prime() -> None:
     """psutil.cpu_percent 는 첫 호출이 0.0 이라 미리 깨워 둔다."""
     psutil.cpu_percent(interval=None)

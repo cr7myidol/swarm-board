@@ -26,6 +26,7 @@ def render_once() -> None:
     c.print(render.cpu_panel(st))
     c.print(render.disk_panel(st))
     c.print(render.procs_panel(st))
+    c.print(render.agents_strip(sess, system.rss_for_pids([s.pid for s in sess])))
 
 
 def main() -> None:

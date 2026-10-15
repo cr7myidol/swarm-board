@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from swarmboard import sources, system
-from swarmboard.render import gauge
+from swarmboard.render import agents_strip, gauge
 
 
 def test_fmt_tool_bash_takes_first_line():
@@ -34,6 +34,20 @@ def test_session_activity_missing_file(tmp_path: Path):
 def test_gauge_scales_and_colors():
     assert len(str(gauge(50, 10))) == 10
     assert "red" in gauge(95).style and "green" in gauge(10).style
+
+
+def test_agents_strip_shows_names_and_ram():
+    S = sources.Session
+    sess = [S(pid=10, name="work-39", status="busy", cwd="/x", session_id="a", updated_at=0, status_since=0, kind="interactive"),
+            S(pid=11, name="work-e0", status="idle", cwd="/y", session_id="b", updated_at=0, status_since=0, kind="interactive")]
+    txt = str(agents_strip(sess, {10: 500 * system.MB, 11: 600 * system.MB}))
+    assert "work-39" in txt and "work-e0" in txt and "500M" in txt and "1 busy / 2" in txt
+
+
+def test_rss_for_pids_smoke():
+    import os
+    out = system.rss_for_pids([os.getpid(), 99999999])
+    assert out.get(os.getpid(), 0) > 0 and 99999999 not in out
 
 
 def test_read_system_smoke():
