@@ -8,7 +8,7 @@ def render_once() -> None:
     from rich.console import Console
     from rich.rule import Rule
 
-    from . import render, sources, system
+    from . import harness, render, sources, system
     system.prime()
     c = Console()
     sess = sources.read_sessions()
@@ -26,6 +26,11 @@ def render_once() -> None:
     c.print(render.cpu_panel(st))
     c.print(render.disk_panel(st))
     c.print(render.procs_panel(st))
+    c.print(Rule("③ 설정·작업"))
+    h = harness.read_harness()
+    c.print(render.jobs_panel(harness.read_jobs(names)))
+    c.print(render.harness_panel(h))
+    c.print(render.agents_panel(harness.available_agents(), h.plugins))
     c.print(render.agents_strip(sess, system.rss_for_pids([s.pid for s in sess])))
 
 

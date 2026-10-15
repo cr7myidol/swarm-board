@@ -12,7 +12,10 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from . import sources, system
+from . import harness, sources, system
+
+JOB_STATE_STYLE = {"running": "green", "active": "green", "blocked": "yellow",
+                   "waiting": "yellow", "idle": "grey58", "failed": "red", "error": "red"}
 
 PALETTE = ["cyan", "green", "magenta", "yellow", "blue", "bright_cyan",
            "bright_green", "bright_magenta", "bright_blue", "orange1", "spring_green2", "deep_pink2"]
@@ -193,3 +196,49 @@ def procs_panel(st: system.SysStat) -> Panel:
     if not st.top:
         t.add_row("", Text("프로세스 없음", style="grey50"))
     return Panel(t, title="MEMORY 상위 프로세스", title_align="left", border_style="grey37", padding=(0, 1))
+
+
+# ── 작업·설정·도구 페이지 ───────────────────────────────────────────
+def jobs_panel(jobs: list[harness.Job]) -> Panel:
+    t = Table.grid(padding=(0, 1), expand=True)
+    t.add_column(ratio=1, no_wrap=True)       # name
+    t.add_column(width=9, no_wrap=True)        # state
+    t.add_column(width=7, justify="right")     # tokens
+    t.add_column(width=5, justify="right")     # inflight
+    t.add_column(ratio=2, no_wrap=True)        # detail
+    for j in jobs[:12]:
+        stl = JOB_STATE_STYLE.get(j.state.lower(), "grey66")
+        tok = f"{j.tokens / 1000:.0f}k" if j.tokens else "-"
+        inf = f"{j.inflight}+{j.queued}" if (j.inflight or j.queued) else "-"
+        t.add_row(Text(j.name[:18], style=color_for(j.name)), Text(j.state, style=stl),
+                  Text(tok, style="grey58"), Text(inf, style="grey58"),
+                  Text((j.detail or "-")[:40], style="grey50"))
+    if not jobs:
+        t.add_row(Text("잡 없음", style="grey50"), "", "", "", "")
+    return Panel(t, title="SESSION JOBS  (state·토큰·진행중+대기·blocked 사유)",
+                 title_align="left", border_style="grey37", padding=(0, 1))
+
+
+def harness_panel(h: harness.Harness) -> Panel:
+    t = Table.grid(padding=(0, 1), expand=True)
+    t.add_column(width=10, style="grey66")
+    t.add_column(ratio=1, no_wrap=True)
+    t.add_row("model", Text(h.model, style="bold cyan"))
+    t.add_row("fallback", Text(f"switchModelsOnFlag={h.switch_models}", style="grey66"))
+    t.add_row("autoMode", Text(h.auto_mode, style="grey66"))
+    t.add_row("권한모드", Text(h.perm_mode, style="grey66"))
+    t.add_row("theme", Text(h.theme, style="grey66"))
+    t.add_row("hooks", Text(", ".join(h.hooks) or "-", style="grey58"))
+    t.add_row("plugins", Text(f"{len(h.plugins)}개  " + ", ".join(p.split("@")[0] for p in h.plugins[:6]), style="grey58"))
+    return Panel(t, title="HARNESS  (~/.claude/settings.json)", title_align="left",
+                 border_style="grey37", padding=(1, 1))
+
+
+def agents_panel(agents: list[str], plugins: list[str]) -> Panel:
+    body = Text()
+    body.append(f"Agent 도구로 쓸 수 있는 에이전트 타입 {len(agents)}개\n", style="grey66")
+    body.append("  " + ", ".join(agents) + "\n\n", style="grey58")
+    body.append(f"플러그인 {len(plugins)}개\n", style="grey66")
+    body.append("  " + (", ".join(p.split("@")[0] for p in plugins) or "-"), style="grey58")
+    return Panel(body, title="AGENTS · TOOLS  (에이전트 타입·플러그인)", title_align="left",
+                 border_style="grey37", padding=(1, 1))

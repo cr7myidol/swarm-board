@@ -15,6 +15,9 @@ def test_app_boots_headless():
             await pilot.pause()
             # 탭 전환·명령도 한 번씩 — 액션 경로가 안 터지는지
             await pilot.press("2")
+            await pilot.press("3")
+            await pilot.press("pagedown")
+            await pilot.press("pageup")
             await pilot.press("1")
             app.run_command("/f TKT")
             app.run_command("/c")

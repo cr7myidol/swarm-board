@@ -10,7 +10,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Footer, Header, Input, Static, TabbedContent, TabPane
 
-from . import render, sources, system
+from . import harness, render, sources, system
 
 
 class SwarmApp(App):
@@ -23,14 +23,20 @@ class SwarmApp(App):
     #tickets { height: 11; }
     #sys-top { height: 10; }
     #procs { height: 1fr; }
+    #jobs { height: 1fr; }
+    #settings-bottom { height: 12; }
+    TabPane { overflow-y: auto; }
     #agents { dock: bottom; height: 1; }
     #cmd { dock: bottom; border: round #5f5f5f; }
     Static { padding: 0; }
     """
     BINDINGS = [
-        ("1", "swarm", "세션 스웜"),
+        ("1", "swarm", "스웜"),
         ("2", "system", "시스템"),
+        ("3", "settings", "설정·작업"),
         ("r", "refresh", "새로고침"),
+        ("pageup", "pgup", "▲"),
+        ("pagedown", "pgdn", "▼"),
         ("slash", "focus_cmd", "명령"),
         ("q", "quit", "종료"),
     ]
@@ -58,6 +64,12 @@ class SwarmApp(App):
                         yield Static(id="cpu")
                         yield Static(id="disk")
                     yield Static(id="procs")
+            with TabPane("③ 설정·작업", id="tab-settings"):
+                with Vertical():
+                    yield Static(id="jobs")
+                    with Horizontal(id="settings-bottom"):
+                        yield Static(id="harness")
+                        yield Static(id="toolbox")
         yield Static(id="agents")
         yield Input(placeholder="/f <검색>  ·  /swarm  /system  ·  /c 해제  ·  /q 종료", id="cmd")
         yield Footer()
@@ -91,6 +103,12 @@ class SwarmApp(App):
         self.query_one("#disk", Static).update(render.disk_panel(st))
         self.query_one("#procs", Static).update(render.procs_panel(st))
 
+        jobs = harness.read_jobs(names)
+        self.query_one("#jobs", Static).update(render.jobs_panel(jobs))
+        self.query_one("#harness", Static).update(render.harness_panel(harness.read_harness()))
+        self.query_one("#toolbox", Static).update(
+            render.agents_panel(harness.available_agents(), harness.read_harness().plugins))
+
         rss = system.rss_for_pids([s.pid for s in sess])
         self.query_one("#agents", Static).update(render.agents_strip(sess, rss))
 
@@ -100,6 +118,26 @@ class SwarmApp(App):
 
     def action_system(self) -> None:
         self.query_one("#tabs", TabbedContent).active = "tab-system"
+
+    def action_settings(self) -> None:
+        self.query_one("#tabs", TabbedContent).active = "tab-settings"
+
+    def _active_pane(self):
+        tabs = self.query_one("#tabs", TabbedContent)
+        try:
+            return tabs.get_pane(tabs.active)
+        except Exception:
+            return None
+
+    def action_pgup(self) -> None:
+        p = self._active_pane()
+        if p:
+            p.scroll_page_up()
+
+    def action_pgdn(self) -> None:
+        p = self._active_pane()
+        if p:
+            p.scroll_page_down()
 
     def action_refresh(self) -> None:
         self.refresh_data()
@@ -121,6 +159,8 @@ class SwarmApp(App):
             self.action_swarm()
         elif low in ("/system", "/sys", "/2"):
             self.action_system()
+        elif low in ("/settings", "/set", "/3"):
+            self.action_settings()
         elif low in ("/c", "/clear"):
             self.filter = ""
         elif low.startswith(("/f ", "/filter ")):
