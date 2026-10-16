@@ -79,6 +79,7 @@ class SwarmApp(App):
         ("pageup", "pgup", "▲"),
         ("pagedown", "pgdn", "▼"),
         ("slash", "focus_cmd", "명령"),
+        ("escape", "unfocus", "포커스해제"),
         ("q", "quit", "종료"),
     ]
 
@@ -127,6 +128,7 @@ class SwarmApp(App):
         table.add_columns("PID", "RAM", "종류", "이름")
         self.refresh_tick()
         self.set_interval(self.interval, self.refresh_tick)
+        self.set_focus(None)   # 시작부터 Input 에 포커스가 가면 숫자키가 글자로 먹힌다
 
     # ── 데이터 갱신 ────────────────────────────────────────────────
     # IO(git log·jsonl·psutil)는 무거워 UI 스레드에서 돌리면 입력이 끊긴다.
@@ -208,15 +210,19 @@ class SwarmApp(App):
     # ── 액션 ──────────────────────────────────────────────────────
     def action_swarm(self) -> None:
         self.query_one("#tabs", TabbedContent).active = "tab-swarm"
+        self.set_focus(None)
 
     def action_system(self) -> None:
         self.query_one("#tabs", TabbedContent).active = "tab-system"
+        self.set_focus(None)
 
     def action_settings(self) -> None:
         self.query_one("#tabs", TabbedContent).active = "tab-settings"
+        self.set_focus(None)
 
     def action_procs_tab(self) -> None:
         self.query_one("#tabs", TabbedContent).active = "tab-procs"
+        self.query_one("#proctable", DataTable).focus()   # ↑↓ 로 고르게
 
     def action_kill(self) -> None:
         if self.query_one("#tabs", TabbedContent).active != "tab-procs":
@@ -270,6 +276,17 @@ class SwarmApp(App):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self.run_command(event.value.strip())
         event.input.value = ""
+        self._restore_focus()   # 명령 끝나면 포커스를 풀어 1/2/3/4·k 가 다시 먹게
+
+    def _restore_focus(self) -> None:
+        # 프로세스 탭이면 표에 포커스(↑↓), 아니면 포커스 해제(앱 단축키가 먹음).
+        if self.query_one("#tabs", TabbedContent).active == "tab-procs":
+            self.query_one("#proctable", DataTable).focus()
+        else:
+            self.set_focus(None)
+
+    def action_unfocus(self) -> None:
+        self._restore_focus()
 
     def run_command(self, cmd: str) -> None:
         if not cmd:

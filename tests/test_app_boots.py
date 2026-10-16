@@ -23,6 +23,9 @@ def test_app_boots_headless():
             await pilot.press("4")       # 프로세스 탭
             await pilot.press("k")       # kill 확인모달 열림
             await pilot.press("escape")  # 취소(실제 종료 안 함)
+            await pilot.press("slash")   # 명령줄 포커스
+            await pilot.press("escape")  # 포커스 해제 → 숫자키 복귀
+            await pilot.press("2")       # 포커스 해제 후 탭 전환 되는지
             await pilot.press("1")
             app.run_command("/f TKT")
             app.run_command("/c")
