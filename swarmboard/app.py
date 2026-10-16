@@ -61,6 +61,7 @@ class SwarmApp(App):
     #sys-top { height: 10; }
     #procs { height: 1fr; }
     #jobs { height: 1fr; }
+    #rules { height: 9; }
     #settings-bottom { height: 12; }
     #proctable { height: 1fr; }
     TabPane { overflow-y: auto; }
@@ -85,6 +86,8 @@ class SwarmApp(App):
         super().__init__()
         self.interval = interval
         self.filter = ""
+        self._last_alerts: set[str] = set()
+        self.title = "SWARM BOARD"
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
@@ -107,6 +110,7 @@ class SwarmApp(App):
             with TabPane("③ 설정·작업", id="tab-settings"):
                 with Vertical():
                     yield Static(id="jobs")
+                    yield Static(id="rules")
                     with Horizontal(id="settings-bottom"):
                         yield Static(id="harness")
                         yield Static(id="toolbox")
@@ -151,7 +155,20 @@ class SwarmApp(App):
             "rss": system.rss_for_pids([s.pid for s in sess]),
             "jobs": harness.read_jobs(names), "harness": h,
             "agents": harness.available_agents(), "procs": system.list_processes(),
+            "rules": [(s, sources.session_rules(s.session_id))
+                      for s in sess if s.kind == "interactive"],
         }
+
+    def _alerts(self, d: dict) -> list[str]:
+        st = d["st"]
+        a = []
+        if st.swap_pct > 80 or st.swap_used > 3 * system.GB:
+            a.append(f"SWAP {st.swap_pct:.0f}%")
+        if st.mem_pct > 92:
+            a.append(f"RAM {st.mem_pct:.0f}%")
+        if st.load1 > st.ncpu * 1.5:
+            a.append(f"LOAD {st.load1:.1f}")
+        return a
 
     def _apply(self, d: dict) -> None:
         self.query_one("#sessions", Static).update(render.sessions_panel(d["sess"], d["acts"]))
@@ -165,8 +182,16 @@ class SwarmApp(App):
         self.query_one("#jobs", Static).update(render.jobs_panel(d["jobs"]))
         self.query_one("#harness", Static).update(render.harness_panel(d["harness"]))
         self.query_one("#toolbox", Static).update(render.agents_panel(d["agents"], d["harness"].plugins))
+        self.query_one("#rules", Static).update(render.rules_panel(d["rules"]))
         self.query_one("#agents", Static).update(render.agents_strip(d["sess"], d["rss"]))
         self._fill_proctable(d["procs"])
+
+        alerts = self._alerts(d)
+        self.sub_title = "⚠ " + " · ".join(alerts) if alerts else "로컬 전용 · 네트워크 0"
+        new = set(alerts) - self._last_alerts
+        if new:
+            self.notify("⚠ " + " · ".join(sorted(new)), severity="warning", timeout=5)
+        self._last_alerts = set(alerts)
 
     def _fill_proctable(self, procs: list) -> None:
         table = self.query_one("#proctable", DataTable)

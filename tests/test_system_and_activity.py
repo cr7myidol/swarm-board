@@ -31,6 +31,19 @@ def test_session_activity_missing_file(tmp_path: Path):
     assert sources.session_activity("nope", tmp_path) == ""
 
 
+def test_session_rules(tmp_path: Path):
+    f = tmp_path / "sid.jsonl"
+    lines = [
+        {"type": "mode", "mode": "normal"},
+        {"type": "permission-mode", "permissionMode": "auto"},
+        {"type": "user", "message": {"content": "CAVEMAN MODE ACTIVE — level: full"}},
+        {"type": "mode", "mode": "plan"},     # 나중 것이 이긴다
+    ]
+    f.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines))
+    r = sources.session_rules("sid", tmp_path)
+    assert r.mode == "plan" and r.permission == "auto" and r.rulesets == ["CAVEMAN"]
+
+
 def test_gauge_scales_and_colors():
     assert len(str(gauge(50, 10))) == 10
     assert "red" in gauge(95).style and "green" in gauge(10).style

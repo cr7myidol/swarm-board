@@ -29,6 +29,7 @@ def render_once() -> None:
     c.print(Rule("③ 설정·작업"))
     h = harness.read_harness()
     c.print(render.jobs_panel(harness.read_jobs(names)))
+    c.print(render.rules_panel([(s, sources.session_rules(s.session_id)) for s in sess if s.kind == "interactive"]))
     c.print(render.harness_panel(h))
     c.print(render.agents_panel(harness.available_agents(), h.plugins))
     c.print(Rule("④ 프로세스"))

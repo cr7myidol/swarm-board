@@ -252,6 +252,22 @@ def processes_panel(procs: list[system.Proc], limit: int = 24) -> Panel:
                  title_align="left", border_style="grey37", padding=(0, 1))
 
 
+def rules_panel(rows: list[tuple[sources.Session, sources.Rules]]) -> Panel:
+    t = Table.grid(padding=(0, 1), expand=True)
+    t.add_column(ratio=1, no_wrap=True)
+    t.add_column(width=7, no_wrap=True)
+    t.add_column(width=7, no_wrap=True)
+    t.add_column(ratio=1, no_wrap=True)
+    for s, r in rows:
+        t.add_row(Text(s.name[:16], style=color_for(s.name)),
+                  Text(r.mode, style="grey66"), Text(r.permission, style="grey66"),
+                  Text(" ".join(r.rulesets) or "-", style="grey58"))
+    if not rows:
+        t.add_row(Text("세션 없음", style="grey50"), "", "", "")
+    return Panel(t, title="SESSION RULES  (모드·권한·룰셋)", title_align="left",
+                 border_style="grey37", padding=(0, 1))
+
+
 def agents_panel(agents: list[str], plugins: list[str]) -> Panel:
     body = Text()
     body.append(f"Agent 도구로 쓸 수 있는 에이전트 타입 {len(agents)}개\n", style="grey66")

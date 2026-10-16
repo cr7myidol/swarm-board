@@ -97,6 +97,45 @@ def _activity_of_block(content) -> str | None:
     return None
 
 
+@dataclass
+class Rules:
+    mode: str              # normal | plan | ...
+    permission: str        # auto | default | acceptEdits | ...
+    rulesets: list[str]    # CAVEMAN · PONYTAIL 등
+
+
+RULESET_MARKS = {"CAVEMAN MODE ACTIVE": "CAVEMAN", "PONYTAIL MODE ACTIVE": "PONYTAIL"}
+
+
+def session_rules(session_id: str, projects_dir: Path = PROJECTS_DIR, tail_bytes: int = 300_000) -> Rules:
+    """전사 꼬리에서 세션의 현재 모드·권한모드·활성 룰셋(CAVEMAN/PONYTAIL)."""
+    f = Path(projects_dir) / f"{session_id}.jsonl"
+    try:
+        with open(f, "rb") as fh:
+            fh.seek(0, 2)
+            size = fh.tell()
+            fh.seek(max(0, size - tail_bytes))
+            text = fh.read().decode("utf-8", "ignore")
+    except Exception:
+        return Rules("-", "-", [])
+    if size > tail_bytes and "\n" in text:
+        text = text.split("\n", 1)[1]
+    mode = perm = "-"
+    rulesets = [name for mark, name in RULESET_MARKS.items() if mark in text]
+    for ln in text.splitlines():
+        if '"mode"' not in ln and '"permission-mode"' not in ln:
+            continue
+        try:
+            d = json.loads(ln)
+        except Exception:
+            continue
+        if d.get("type") == "mode" and d.get("mode"):
+            mode = str(d["mode"])
+        elif d.get("type") == "permission-mode" and d.get("permissionMode"):
+            perm = str(d["permissionMode"])
+    return Rules(mode=mode, permission=perm, rulesets=rulesets)
+
+
 def session_activity(session_id: str, projects_dir: Path = PROJECTS_DIR, tail_bytes: int = 120_000) -> str:
     """세션 전사 꼬리에서 '지금 뭐 하는지' 한 줄 — 마지막 assistant tool_use(또는 text)."""
     f = Path(projects_dir) / f"{session_id}.jsonl"
