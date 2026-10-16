@@ -24,10 +24,12 @@ class ConfirmKill(ModalScreen[bool]):
     ConfirmKill { align: center middle; }
     #box { width: 60; height: auto; border: round #d75f5f; background: $panel; padding: 1 2; }
     #warn { color: #ffaf00; }
+    #hint { color: #808080; }
     #btns { height: auto; align-horizontal: right; }
     Button { margin-left: 1; }
+    Button:focus { text-style: bold reverse; }   /* 지금 커서가 어느 버튼인지 확실히 */
     """
-    BINDINGS = [("escape", "cancel", "취소")]
+    BINDINGS = [("escape", "cancel", "취소"), ("left", "focus_previous", ""), ("right", "focus_next", "")]
 
     def __init__(self, pid: int, name: str, warn: str = "") -> None:
         super().__init__()
@@ -39,9 +41,13 @@ class ConfirmKill(ModalScreen[bool]):
             yield Label(f"{self._name}  (PID {self._pid})")
             if self._warn:
                 yield Label(self._warn, id="warn")
+            yield Label("←→ 로 이동 · Enter 선택 · Esc 취소", id="hint")
             with Horizontal(id="btns"):
                 yield Button("취소", id="no")
                 yield Button("종료", variant="error", id="yes")
+
+    def on_mount(self) -> None:
+        self.query_one("#no", Button).focus()   # 커서는 안전한 「취소」에서 시작
 
     def on_button_pressed(self, e: Button.Pressed) -> None:
         self.dismiss(e.button.id == "yes")
