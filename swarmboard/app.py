@@ -29,7 +29,8 @@ class ConfirmKill(ModalScreen[bool]):
     Button { margin-left: 1; }
     Button:focus { text-style: bold reverse; }   /* 지금 커서가 어느 버튼인지 확실히 */
     """
-    BINDINGS = [("escape", "cancel", "취소"), ("left", "focus_previous", ""), ("right", "focus_next", "")]
+    BINDINGS = [("escape", "cancel", "취소"), ("n", "cancel", "취소"), ("y", "confirm", "종료"),
+                ("left", "focus_previous", ""), ("right", "focus_next", "")]
 
     def __init__(self, pid: int, name: str, warn: str = "") -> None:
         super().__init__()
@@ -41,10 +42,10 @@ class ConfirmKill(ModalScreen[bool]):
             yield Label(f"{self._name}  (PID {self._pid})")
             if self._warn:
                 yield Label(self._warn, id="warn")
-            yield Label("←→ 로 이동 · Enter 선택 · Esc 취소", id="hint")
+            yield Label("Y 종료 · N 또는 Esc 취소  (←→ 로도 이동)", id="hint")
             with Horizontal(id="btns"):
-                yield Button("취소", id="no")
-                yield Button("종료", variant="error", id="yes")
+                yield Button("취소 (N)", id="no")
+                yield Button("종료 (Y)", variant="error", id="yes")
 
     def on_mount(self) -> None:
         self.query_one("#no", Button).focus()   # 커서는 안전한 「취소」에서 시작
@@ -54,6 +55,9 @@ class ConfirmKill(ModalScreen[bool]):
 
     def action_cancel(self) -> None:
         self.dismiss(False)
+
+    def action_confirm(self) -> None:
+        self.dismiss(True)
 
 
 class SwarmApp(App):
