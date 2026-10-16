@@ -23,6 +23,9 @@
 - **SESSION JOBS** — `~/.claude/jobs/<sid>/state.json`: 세션별 state(running/blocked…)·토큰·진행중+대기 작업·blocked 사유. **막히거나 멈춘 작업**이 여기 보인다.
 - **HARNESS** — `settings.json`: model·fallback(switchModelsOnFlag)·autoMode·권한모드·theme·hooks·plugins(ponytail·caveman·superpowers… = 세션 규칙의 출처).
 - **AGENTS · TOOLS** — `~/.claude/agents/*.md` 에이전트 타입 + 플러그인.
+- **SESSION RULES** — 전사에서 뽑은 세션별 mode·권한모드·활성 룰셋(CAVEMAN·PONYTAIL).
+
+**알림**: SWAP>80%·RAM>92%·LOAD>코어×1.5 면 헤더에 `⚠` 표시 + 새 경보만 토스트.
 
 ### ④ 프로세스
 - 이 기계에서 **메모리에 올라와 도는 것**(docker·node·java·claude 등)을 RAM 순으로. `종류` 태그.
