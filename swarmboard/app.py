@@ -14,7 +14,7 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static, TabbedContent, TabPane
 
-from . import harness, render, sources, system
+from . import harness, outbox, render, sources, system
 
 
 class ConfirmKill(ModalScreen[bool]):
@@ -117,7 +117,7 @@ class SwarmApp(App):
             with TabPane("④ 프로세스", id="tab-procs"):
                 yield DataTable(id="proctable", cursor_type="row", zebra_stripes=True)
         yield Static(id="agents")
-        yield Input(placeholder="/f <검색>  ·  /swarm  /system  ·  /c 해제  ·  /q 종료", id="cmd")
+        yield Input(placeholder="/f <검색> · @<세션명>::<메시지> 전송 · /swarm /system /settings /procs · /q", id="cmd")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -157,6 +157,7 @@ class SwarmApp(App):
             "agents": harness.available_agents(), "procs": system.list_processes(),
             "rules": [(s, sources.session_rules(s.session_id))
                       for s in sess if s.kind == "interactive"],
+            "outbox": len(outbox.pending()),
         }
 
     def _alerts(self, d: dict) -> list[str]:
@@ -183,7 +184,7 @@ class SwarmApp(App):
         self.query_one("#harness", Static).update(render.harness_panel(d["harness"]))
         self.query_one("#toolbox", Static).update(render.agents_panel(d["agents"], d["harness"].plugins))
         self.query_one("#rules", Static).update(render.rules_panel(d["rules"]))
-        self.query_one("#agents", Static).update(render.agents_strip(d["sess"], d["rss"]))
+        self.query_one("#agents", Static).update(render.agents_strip(d["sess"], d["rss"], d["outbox"]))
         self._fill_proctable(d["procs"])
 
         alerts = self._alerts(d)
@@ -274,6 +275,19 @@ class SwarmApp(App):
         if not cmd:
             return
         low = cmd.lower()
+        if cmd.startswith("@") or low.startswith("/send "):
+            body = cmd[1:] if cmd.startswith("@") else cmd[6:]
+            if "::" in body:
+                to, msg = (x.strip() for x in body.split("::", 1))
+            else:
+                parts = body.split(" ", 1)
+                to, msg = parts[0].strip(), (parts[1].strip() if len(parts) > 1 else "")
+            if to and msg:
+                outbox.append(to, msg)
+                self.notify(f"outbox 큐: {to} ← {msg[:30]} (relay 세션이 전달)", timeout=4)
+            else:
+                self.notify("형식: @<세션명>::<메시지>", severity="warning", timeout=4)
+            return
         if low in ("/q", "/quit", "/exit"):
             self.exit()
         elif low in ("/swarm", "/1"):

@@ -168,14 +168,17 @@ def disk_panel(st: system.SysStat) -> Panel:
     return Panel(t, title="DISK", title_align="left", border_style="grey37", padding=(1, 1))
 
 
-def agents_strip(sessions: list[sources.Session], rss: dict[int, int]) -> Text:
+def agents_strip(sessions: list[sources.Session], rss: dict[int, int], outbox_pending: int = 0) -> Text:
     """하단 상시 띠 — 활성 세션(agent/worker)과 각 RAM. 양쪽 탭에서 늘 보인다."""
     shown = [s for s in sessions if s.kind == "interactive"]
     busy = sum(1 for s in shown if s.status == "busy")
     total = sum(rss.get(s.pid, 0) for s in shown)
     line = Text()
     line.append(" AGENTS ", style="bold white on grey23")
-    line.append(f" {busy} busy / {len(shown)} · 합 {total / system.GB:.1f}G  │ ", style="grey66")
+    line.append(f" {busy} busy / {len(shown)} · 합 {total / system.GB:.1f}G", style="grey66")
+    if outbox_pending:
+        line.append(f" · outbox {outbox_pending}", style="bold yellow")
+    line.append("  │ ", style="grey66")
     for s in shown:
         mem = rss.get(s.pid)
         dot = "●" if s.status == "busy" else "○"

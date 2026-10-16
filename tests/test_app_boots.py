@@ -26,5 +26,6 @@ def test_app_boots_headless():
             await pilot.press("1")
             app.run_command("/f TKT")
             app.run_command("/c")
+            app.run_command("@::")        # 전송 파서 가드(빈 값 → 큐 안 함)
 
     asyncio.run(go())
